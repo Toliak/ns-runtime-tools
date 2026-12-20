@@ -35,6 +35,8 @@ Without `PODMAN_LIVE_E2E=1`, the suite is collected but skipped.
 Useful overrides:
 
 - `PODMAN_LIVE_VM_KERNEL`: kernel image to boot (default `/boot/vmlinuz-linux`)
+- `PODMAN_LIVE_VM_KERNEL_RELEASE`: module release to copy into the initramfs (defaults to the host uname release)
+- `PODMAN_LIVE_VM_READY_TIMEOUT`: seconds to wait for the guest probe (default `180`)
 - `PODMAN_LIVE_TEST_CACHE`: cache/run directory (default `.tmp/podman-live-tests`)
 - `PODMAN_LIVE_DEBIAN_IMAGE`: Debian image for the guest builder (default `debian:sid`)
 - `PODMAN_LIVE_GUEST_ROOTFS`: prebuilt guest rootfs tar, skipping the host Podman builder

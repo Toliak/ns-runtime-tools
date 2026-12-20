@@ -36,6 +36,23 @@ def _find_kernel() -> Path:
     return candidates[-1]
 
 
+def _kernel_release() -> str:
+    override = os.environ.get("PODMAN_LIVE_VM_KERNEL_RELEASE")
+    if override:
+        return override
+    return os.uname().release
+
+
+def _ready_timeout() -> float:
+    override = os.environ.get("PODMAN_LIVE_VM_READY_TIMEOUT")
+    if not override:
+        return 180.0
+    try:
+        return float(override)
+    except ValueError:
+        pytest.fail(f"invalid PODMAN_LIVE_VM_READY_TIMEOUT: {override!r}")
+
+
 def _kernel_too_old(release: str) -> bool:
     parts = []
     for part in release.split("-", 1)[0].split("."):
@@ -144,7 +161,7 @@ def _wait_ready(
     serial_log: Path,
     qemu_err: Path,
 ) -> None:
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + _ready_timeout()
     last_error = "not started"
     while time.monotonic() < deadline:
         if proc.poll() is not None:
@@ -191,7 +208,7 @@ def _ensure_enabled() -> None:
 
 @contextmanager
 def _boot_guest() -> Iterator[Guest]:
-    release = os.uname().release
+    release = _kernel_release()
     if _kernel_too_old(release):
         pytest.skip(f"kernel {release} is older than the required 5.12")
 
