@@ -1,0 +1,30 @@
+[project]
+name = "podman-live-tests"
+version = "0.1.0"
+description = "Black-box QEMU e2e test suite for nsmount and podman-live"
+requires-python = ">=3.10"
+
+[dependency-groups]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+pythonpath = ["."]
+norecursedirs = [".venv", "probe"]
+markers = [
+  "e2e: opt-in QEMU e2e tests (set PODMAN_LIVE_E2E=1)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["helpers", "vm"]

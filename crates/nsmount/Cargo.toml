@@ -1,0 +1,19 @@
+[package]
+name = "nsmount"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "nsmount"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nsmount"
+path = "src/bin/nsmount.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+libc = { workspace = true }
+thiserror = { workspace = true }
