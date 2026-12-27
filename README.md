@@ -55,7 +55,9 @@ Behavior:
   working; new opens through the removed path fail. `--no-lazy` requests a
   regular `umount2`.
 - `list` reads live mountinfo for the target process; there is no persisted
-  state file.
+  state file. Each entry prints `mount_point` + mount flags followed by
+  `root=<path in filesystem> fstype=<type> source=<device/source>`, so a bind
+  mount shows the host-side directory in `root`.
 - Namespace operations run in a forked single-threaded child process. The
   parent process never calls `setns`.
 

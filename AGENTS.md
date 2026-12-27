@@ -132,7 +132,9 @@ Environment overrides:
   `remount` applies partial flag changes; unspecified flags are preserved.
 - `remove` defaults to lazy `MNT_DETACH`; `--no-lazy` uses regular `umount2`.
   Existing open fds keep working; new opens fail.
-- `list` reads live `/proc/<pid>/mountinfo`; no persistent state. For
+- `list` reads live `/proc/<pid>/mountinfo`; no persistent state. Entries
+  print mount point + flags plus `root=`, `fstype=`, and `source=`; for bind
+  mounts `root` is the host-side path within the source filesystem. For
   `--mnt-ns` without a PID, it scans `/proc/*/ns/mnt` for a matching identity.
 - Podman live ports use a sidecar `pasta --splice-only` process, not Podman's
   own pasta (current Podman rootless pasta has no `-c` control socket). The

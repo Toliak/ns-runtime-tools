@@ -33,7 +33,8 @@ def test_bwrap_mount_lifecycle(env: E2EEnvironment) -> None:
     env.in_bwrap(pid, "/bin/sh", "-c", "echo from-bwrap > /data/project/out.txt")
     assert env.guest.read(f"{src}/out.txt") == "from-bwrap\n"
     listed = env.nsmount("list", "--pid", str(pid), "--prefix", "/data")
-    assert _has_line(listed.stdout, "/data/project rw"), listed.stdout
+    assert _has_line(listed.stdout, f"/data/project rw root={src} fstype="), listed.stdout
+    assert " source=" in listed.stdout
 
     stack = env.nsmount("add", "--pid", str(pid), src2, "/data/project", check=False)
     assert stack.exit_code != 0, "nsmount stacked a mount over an existing mountpoint"

@@ -234,10 +234,13 @@ Child-side:
 - `remove`: child enters namespaces, validates target path is a directory
   component chain, then `umount2(target_path, MNT_DETACH)` by default or flags 0
   with `--no-lazy`. Existing fds survive lazy detach; new opens fail.
-- `list`: reads `/proc/<pid>/mountinfo`, parses mount point (octal escapes
-  decoded), mount options, fstype, source; filters by component-aware prefix.
-  For `--mnt-ns` without PID, scans `/proc/[0-9]*/ns/mnt` for matching
-  dev/ino. Returns sorted entries; CLI prints `path rw[,noexec][,nosuid][,nodev]`.
+- `list`: reads `/proc/<pid>/mountinfo`, parses mount point, root, mount
+  options, fstype, source (octal escapes decoded for path fields); filters by
+  component-aware prefix. For `--mnt-ns` without PID, scans
+  `/proc/[0-9]*/ns/mnt` for matching dev/ino. Returns sorted entries; CLI
+  prints `path flags root=<root> fstype=<fstype> source=<source>`. For bind
+  mounts, `root` is the host-side source path within the filesystem, while
+  `source` is the underlying filesystem device/source.
 
 ### 4.5 Known limits
 

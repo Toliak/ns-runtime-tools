@@ -42,9 +42,10 @@ def test_podman_mount_lifecycle(env: E2EEnvironment) -> None:
     assert result.stdout.strip() == "exec-ok"
     assert env.guest.read(f"{src}/out.txt") == "from-podman\n"
     listed = env.podman_live("mount", "list", container, "--prefix", "/data")
-    assert any(line.startswith("/data/project rw") for line in listed.stdout.splitlines()), (
-        listed.stdout
-    )
+    assert any(
+        line.startswith(f"/data/project rw root={src} fstype=") and " source=" in line
+        for line in listed.stdout.splitlines()
+    ), listed.stdout
 
     assert (
         env.podman_live("mount", "add", container, src2, "/data/project", check=False).exit_code

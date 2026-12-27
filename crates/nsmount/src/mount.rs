@@ -1,4 +1,5 @@
 use std::ffi::CString;
+use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -598,6 +599,7 @@ where
 #[derive(Clone, Debug)]
 pub struct MountInfoEntry {
     pub mount_point: PathBuf,
+    pub root: PathBuf,
     pub mount_options: String,
     pub fstype: String,
     pub source: String,
@@ -605,6 +607,23 @@ pub struct MountInfoEntry {
     pub noexec: bool,
     pub nosuid: bool,
     pub nodev: bool,
+}
+
+impl fmt::Display for MountInfoEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} {}{}{}{} root={} fstype={} source={}",
+            self.mount_point.display(),
+            if self.read_only { "ro" } else { "rw" },
+            if self.noexec { ",noexec" } else { "" },
+            if self.nosuid { ",nosuid" } else { "" },
+            if self.nodev { ",nodev" } else { "" },
+            self.root.display(),
+            self.fstype,
+            self.source,
+        )
+    }
 }
 
 pub fn list_mounts(target: &Target, prefix: &Path) -> Result<Vec<MountInfoEntry>, crate::Error> {
@@ -615,6 +634,10 @@ pub fn list_mounts(target: &Target, prefix: &Path) -> Result<Vec<MountInfoEntry>
     let data = std::fs::read_to_string(format!("/proc/{pid}/mountinfo"))
         .map_err(|e| crate::Error::io(format!("read /proc/{pid}/mountinfo"), e))?;
     let prefix = normalize_prefix(prefix)?;
+    Ok(parse_mountinfo(&data, &prefix))
+}
+
+fn parse_mountinfo(data: &str, prefix: &Path) -> Vec<MountInfoEntry> {
     let mut entries = Vec::new();
     for line in data.lines() {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -628,15 +651,18 @@ pub fn list_mounts(target: &Target, prefix: &Path) -> Result<Vec<MountInfoEntry>
             continue;
         }
         let mount_point = decode_mountinfo_path(fields[4]);
-        if !path_under_prefix(&mount_point, &prefix) {
+        if !path_under_prefix(&mount_point, prefix) {
             continue;
         }
         let opts: Vec<&str> = fields[5].split(',').collect();
         entries.push(MountInfoEntry {
             mount_point,
+            root: decode_mountinfo_path(fields[3]),
             mount_options: fields[5].to_string(),
             fstype: fields[sep + 1].to_string(),
-            source: fields[sep + 2].to_string(),
+            source: decode_mountinfo_path(fields[sep + 2])
+                .to_string_lossy()
+                .into_owned(),
             read_only: opts.contains(&"ro"),
             noexec: opts.contains(&"noexec"),
             nosuid: opts.contains(&"nosuid"),
@@ -644,7 +670,7 @@ pub fn list_mounts(target: &Target, prefix: &Path) -> Result<Vec<MountInfoEntry>
         });
     }
     entries.sort_by(|a, b| a.mount_point.cmp(&b.mount_point));
-    Ok(entries)
+    entries
 }
 
 fn normalize_prefix(prefix: &Path) -> Result<PathBuf, crate::Error> {
@@ -758,6 +784,35 @@ mod tests {
         assert_eq!(
             decode_mountinfo_path("/data/line\\012break\\134"),
             PathBuf::from("/data/line\nbreak\\")
+        );
+    }
+
+    #[test]
+    fn mountinfo_entries_include_root_fstype_and_source() {
+        let data = concat!(
+            "36 35 98:0 /home/user/with\\040space /data/project rw,noexec - ext4 /dev/disk\\040one rw\n",
+            "37 35 0:42 / /data ro,nosuid - tmpfs tmpfs rw\n",
+            "38 35 0:43 / /data2 rw - tmpfs tmpfs rw\n",
+            "39 35 0:44 / /other rw - tmpfs tmpfs rw\n",
+        );
+        let entries = parse_mountinfo(data, Path::new("/data"));
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].mount_point, PathBuf::from("/data"));
+        assert_eq!(entries[0].root, PathBuf::from("/"));
+        assert_eq!(entries[0].fstype, "tmpfs");
+        assert_eq!(entries[0].source, "tmpfs");
+        assert!(entries[0].read_only);
+        assert!(entries[0].nosuid);
+        assert!(!entries[0].noexec);
+        assert_eq!(entries[1].mount_point, PathBuf::from("/data/project"));
+        assert_eq!(entries[1].root, PathBuf::from("/home/user/with space"));
+        assert_eq!(entries[1].fstype, "ext4");
+        assert_eq!(entries[1].source, "/dev/disk one");
+        assert!(!entries[1].read_only);
+        assert!(entries[1].noexec);
+        assert_eq!(
+            entries[1].to_string(),
+            "/data/project rw,noexec root=/home/user/with space fstype=ext4 source=/dev/disk one"
         );
     }
 

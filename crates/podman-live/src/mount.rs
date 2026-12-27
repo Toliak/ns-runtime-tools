@@ -142,14 +142,7 @@ pub fn run(cmd: MountCommand) -> Result<()> {
         MountCommand::List(args) => {
             let (_info, target) = target_for_container(&args.container)?;
             for entry in nsmount::list_mounts(&target, &args.prefix)? {
-                println!(
-                    "{} {}{}{}{}",
-                    entry.mount_point.display(),
-                    if entry.read_only { "ro" } else { "rw" },
-                    if entry.noexec { ",noexec" } else { "" },
-                    if entry.nosuid { ",nosuid" } else { "" },
-                    if entry.nodev { ",nodev" } else { "" },
-                );
+                println!("{entry}");
             }
         }
     }
