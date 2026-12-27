@@ -5,7 +5,7 @@ use std::net::{IpAddr, TcpListener, UdpSocket};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueHint};
 use pesto::Proto;
 
 use crate::podman;
@@ -24,6 +24,7 @@ pub enum PortCommand {
 #[derive(Args, Debug)]
 pub struct PortAddArgs {
     /// Container name or ID.
+    #[arg(value_hint = ValueHint::Other)]
     pub container: String,
     /// Host port to listen on.
     pub host_port: u16,
@@ -40,6 +41,7 @@ pub struct PortAddArgs {
 #[derive(Args, Debug)]
 pub struct PortRemoveArgs {
     /// Container name or ID.
+    #[arg(value_hint = ValueHint::Other)]
     pub container: String,
     /// Host port to remove.
     pub host_port: u16,
@@ -54,6 +56,7 @@ pub struct PortRemoveArgs {
 #[derive(Args, Debug)]
 pub struct PortListArgs {
     /// Container name or ID.
+    #[arg(value_hint = ValueHint::Other)]
     pub container: String,
 }
 

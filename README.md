@@ -28,6 +28,25 @@ Workspace crates:
 cargo build --release --target x86_64-unknown-linux-musl
 ```
 
+## Shell completions
+
+Both CLIs generate zsh completion scripts on stdout:
+
+```sh
+nsmount completion zsh > ~/.zfunc/_nsmount
+podman-live completion zsh > ~/.zfunc/_podman-live
+```
+
+Ensure `~/.zfunc` is in `fpath` before `compinit`, for example in `~/.zshrc`:
+
+```zsh
+fpath=(~/.zfunc $fpath)
+autoload -Uz compinit
+compinit
+```
+
+Regenerate the scripts after upgrading the binaries.
+
 ## `nsmount`
 
 Targets are selected with `--pid <PID>` (the user namespace owning the mount

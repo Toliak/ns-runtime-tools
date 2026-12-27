@@ -1,5 +1,5 @@
 use anyhow::Result;
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueHint};
 use nsmount::{AddOptions, MountOptions, Target};
 
 use crate::podman::target_for_container;
@@ -73,10 +73,13 @@ impl FlagArgs {
 #[derive(Args, Debug)]
 pub struct MountAddArgs {
     /// Container name or ID.
+    #[arg(value_hint = ValueHint::Other)]
     pub container: String,
     /// Host directory to bind mount.
+    #[arg(value_hint = ValueHint::DirPath)]
     pub source: std::path::PathBuf,
     /// Target directory inside the container.
+    #[arg(value_hint = ValueHint::Other)]
     pub target: std::path::PathBuf,
     #[command(flatten)]
     flags: FlagArgs,
@@ -87,7 +90,9 @@ pub struct MountAddArgs {
 
 #[derive(Args, Debug)]
 pub struct MountRemountArgs {
+    #[arg(value_hint = ValueHint::Other)]
     pub container: String,
+    #[arg(value_hint = ValueHint::Other)]
     pub target: std::path::PathBuf,
     #[command(flatten)]
     flags: FlagArgs,
@@ -95,7 +100,9 @@ pub struct MountRemountArgs {
 
 #[derive(Args, Debug)]
 pub struct MountRemoveArgs {
+    #[arg(value_hint = ValueHint::Other)]
     pub container: String,
+    #[arg(value_hint = ValueHint::Other)]
     pub target: std::path::PathBuf,
     /// Use regular umount2 instead of lazy MNT_DETACH (default is lazy).
     #[arg(long)]
@@ -104,8 +111,9 @@ pub struct MountRemoveArgs {
 
 #[derive(Args, Debug)]
 pub struct MountListArgs {
+    #[arg(value_hint = ValueHint::Other)]
     pub container: String,
-    #[arg(long, default_value = "/")]
+    #[arg(long, default_value = "/", value_hint = ValueHint::Other)]
     pub prefix: std::path::PathBuf,
 }
 

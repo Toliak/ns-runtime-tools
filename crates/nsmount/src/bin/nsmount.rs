@@ -1,7 +1,9 @@
+use std::io;
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum, ValueHint};
+use clap_complete::{Shell, generate};
 use nsmount::{AddOptions, MountOptions, Target};
 
 #[derive(Parser, Debug)]
@@ -17,6 +19,20 @@ enum Command {
     Remount(RemountArgs),
     Remove(RemoveArgs),
     List(ListArgs),
+    /// Generate shell completion scripts.
+    Completion(CompletionArgs),
+}
+
+#[derive(Args, Debug)]
+struct CompletionArgs {
+    /// Shell to generate completions for.
+    #[arg(value_enum)]
+    shell: CompletionShell,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum CompletionShell {
+    Zsh,
 }
 
 #[derive(Args, Debug)]
@@ -25,10 +41,10 @@ struct TargetArgs {
     #[arg(long)]
     pid: Option<u32>,
     /// Target mount namespace path (e.g. /proc/<pid>/ns/mnt).
-    #[arg(long)]
+    #[arg(long, value_hint = ValueHint::FilePath)]
     mnt_ns: Option<PathBuf>,
     /// User namespace path that owns the target mount namespace (optional with --mnt-ns).
-    #[arg(long)]
+    #[arg(long, value_hint = ValueHint::FilePath)]
     user_ns: Option<PathBuf>,
 }
 
@@ -109,8 +125,10 @@ struct AddArgs {
     #[command(flatten)]
     target: TargetArgs,
     /// Host directory to bind mount.
+    #[arg(value_hint = ValueHint::DirPath)]
     source: PathBuf,
     /// Target directory inside the target mount namespace.
+    #[arg(value_hint = ValueHint::Other)]
     target_path: PathBuf,
     #[command(flatten)]
     flags: FlagArgs,
@@ -124,6 +142,7 @@ struct RemountArgs {
     #[command(flatten)]
     target: TargetArgs,
     /// Mount point inside the target mount namespace.
+    #[arg(value_hint = ValueHint::Other)]
     target_path: PathBuf,
     #[command(flatten)]
     flags: FlagArgs,
@@ -134,6 +153,7 @@ struct RemoveArgs {
     #[command(flatten)]
     target: TargetArgs,
     /// Mount point inside the target mount namespace.
+    #[arg(value_hint = ValueHint::Other)]
     target_path: PathBuf,
     /// Use regular umount2 instead of lazy MNT_DETACH (default is lazy).
     #[arg(long)]
@@ -145,7 +165,7 @@ struct ListArgs {
     #[command(flatten)]
     target: TargetArgs,
     /// Only show mount points at or below this absolute path.
-    #[arg(long, default_value = "/")]
+    #[arg(long, default_value = "/", value_hint = ValueHint::Other)]
     prefix: PathBuf,
 }
 
@@ -184,6 +204,13 @@ fn main() -> Result<()> {
             for entry in nsmount::list_mounts(&target, &args.prefix)? {
                 println!("{entry}");
             }
+        }
+        Command::Completion(args) => {
+            let mut command = Cli::command();
+            let shell = match args.shell {
+                CompletionShell::Zsh => Shell::Zsh,
+            };
+            generate(shell, &mut command, "nsmount", &mut io::stdout().lock());
         }
     }
     Ok(())

@@ -1,5 +1,8 @@
+use std::io;
+
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap_complete::{Shell, generate};
 
 mod mount;
 mod podman;
@@ -24,6 +27,20 @@ enum Command {
         #[command(subcommand)]
         command: ports::PortCommand,
     },
+    /// Generate shell completion scripts.
+    Completion(CompletionArgs),
+}
+
+#[derive(Args, Debug)]
+struct CompletionArgs {
+    /// Shell to generate completions for.
+    #[arg(value_enum)]
+    shell: CompletionShell,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum CompletionShell {
+    Zsh,
 }
 
 fn main() -> Result<()> {
@@ -31,5 +48,13 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Mount { command } => mount::run(command),
         Command::Port { command } => ports::run(command),
+        Command::Completion(args) => {
+            let mut command = Cli::command();
+            let shell = match args.shell {
+                CompletionShell::Zsh => Shell::Zsh,
+            };
+            generate(shell, &mut command, "podman-live", &mut io::stdout().lock());
+            Ok(())
+        }
     }
 }
