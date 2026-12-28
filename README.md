@@ -51,6 +51,11 @@ Regenerate the scripts after upgrading the binaries.
 arguments by querying `podman ps` when completion is requested. This honors
 `PODMAN_BIN`; if Podman is unavailable, no container candidates are shown.
 
+`nsmount` completes `--pid` with processes from `/proc` and completes
+mount-point arguments for `remount`, `remove`, and `list --prefix` from the live
+target namespace. Namespace paths (`--mnt-ns`, `--user-ns`) use normal file
+completion. If the target cannot be read, no mount-point candidates are shown.
+
 ## `nsmount`
 
 Targets are selected with `--pid <PID>` (the user namespace owning the mount

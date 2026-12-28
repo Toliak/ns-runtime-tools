@@ -1,10 +1,54 @@
-use std::io;
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum, ValueHint};
 use clap_complete::{Shell, generate};
 use nsmount::{AddOptions, MountOptions, Target};
+
+const COMPLETE_ENV: &str = "_NSMOUNT_COMPLETE";
+const ZSH_COMPLETION_HELPERS: &str = r#"
+_nsmount_pids() {
+    local cmd=${_nsmount_command:-${commands[nsmount]:-nsmount}}
+    local -a pids
+    pids=("${(@f)$(_NSMOUNT_COMPLETE=pid "$cmd" 2>/dev/null)}")
+    if (( ${#pids} )); then
+        _describe -V 'processes' pids
+    else
+        return 1
+    fi
+}
+
+_nsmount_mounts() {
+    local cmd=${_nsmount_command:-${commands[nsmount]:-nsmount}}
+    local -a target_args mounts
+    local i word
+    for (( i = 2; i < CURRENT; i++ )); do
+        word=$words[i]
+        case $word in
+            --pid|--mnt-ns|--user-ns)
+                if (( i + 1 < CURRENT )); then
+                    target_args+=("$word" "$words[i+1]")
+                    i=$((i + 1))
+                fi
+                ;;
+            --pid=*|--mnt-ns=*|--user-ns=*)
+                target_args+=("$word")
+                ;;
+        esac
+    done
+    if (( ${#target_args} == 0 )); then
+        return 1
+    fi
+    mounts=("${(@f)$(_NSMOUNT_COMPLETE=mounts "$cmd" "${target_args[@]}" 2>/dev/null)}")
+    if (( ${#mounts} )); then
+        _describe -V 'mount points' mounts
+    else
+        return 1
+    fi
+}
+"#;
 
 #[derive(Parser, Debug)]
 #[command(name = "nsmount", version, about = "Mount host directories into live rootless namespaces")]
@@ -15,9 +59,13 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Command {
+    /// Add a bind mount to a running namespace.
     Add(AddArgs),
+    /// Change mount flags on an existing bind mount.
     Remount(RemountArgs),
+    /// Remove a live bind mount.
     Remove(RemoveArgs),
+    /// List live mounts in a namespace.
     List(ListArgs),
     /// Generate shell completion scripts.
     Completion(CompletionArgs),
@@ -169,7 +217,114 @@ struct ListArgs {
     prefix: PathBuf,
 }
 
+#[derive(Parser, Debug)]
+struct CompletionTarget {
+    #[command(flatten)]
+    target: TargetArgs,
+}
+
+fn zsh_completion_script() -> String {
+    let mut command = Cli::command();
+    let mut bytes = Vec::new();
+    generate(Shell::Zsh, &mut command, "nsmount", &mut bytes);
+    let mut script = String::from_utf8(bytes).expect("zsh completion script is UTF-8");
+
+    let header = "#compdef nsmount\n";
+    assert!(script.starts_with(header), "unexpected zsh completion header");
+    script.insert_str(header.len(), ZSH_COMPLETION_HELPERS);
+
+    fn replace(script: &mut String, old: &str, new: &str, expected: usize) {
+        let count = script.matches(old).count();
+        assert_eq!(
+            count, expected,
+            "unexpected zsh completion layout for {old:?}"
+        );
+        *script = script.replace(old, new);
+    }
+
+    replace(
+        &mut script,
+        "\n_nsmount() {\n",
+        "\n_nsmount() {\n    typeset -g _nsmount_command=\"${words[1]}\"\n",
+        1,
+    );
+    replace(&mut script, ":PID:_default", ":PID:_nsmount_pids", 4);
+    replace(
+        &mut script,
+        ":target_path -- Mount point inside the target mount namespace:",
+        ":target_path -- Mount point inside the target mount namespace:_nsmount_mounts",
+        2,
+    );
+    replace(&mut script, ":PREFIX:", ":PREFIX:_nsmount_mounts", 1);
+    script
+}
+
+fn sanitize_completion_description(value: &str) -> String {
+    value
+        .chars()
+        .map(|ch| if ch == ':' || ch.is_control() { '_' } else { ch })
+        .collect()
+}
+
+fn print_completion_pids() {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return;
+    };
+    let mut pids = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let Ok(pid) = name.parse::<u32>() else {
+            continue;
+        };
+        let Ok(comm) = std::fs::read_to_string(format!("/proc/{pid}/comm")) else {
+            continue;
+        };
+        let comm = sanitize_completion_description(comm.trim());
+        pids.push((pid, comm));
+    }
+    pids.sort_by_key(|(pid, _)| *pid);
+    for (pid, comm) in pids {
+        println!("{pid}:{comm}");
+    }
+}
+
+fn print_completion_mounts(args: impl Iterator<Item = OsString>) {
+    let parsed = CompletionTarget::try_parse_from(
+        std::iter::once(OsString::from("nsmount")).chain(args),
+    );
+    let Ok(parsed) = parsed else {
+        return;
+    };
+    let Ok(target) = parsed.target.into_target() else {
+        return;
+    };
+    let Ok(entries) = nsmount::list_mounts(&target, Path::new("/")) else {
+        return;
+    };
+    let mut points: Vec<PathBuf> = entries.into_iter().map(|entry| entry.mount_point).collect();
+    points.dedup();
+    for point in points {
+        println!("{}", point.display());
+    }
+}
+
+fn run_completion_helper(mode: &str) {
+    match mode {
+        "pid" => print_completion_pids(),
+        "mounts" => print_completion_mounts(std::env::args_os().skip(1)),
+        _ => {}
+    }
+}
+
 fn main() -> Result<()> {
+    if let Ok(mode) = std::env::var(COMPLETE_ENV) {
+        run_completion_helper(&mode);
+        return Ok(());
+    }
+
     let cli = Cli::parse();
     match cli.command {
         Command::Add(args) => {
@@ -206,11 +361,12 @@ fn main() -> Result<()> {
             }
         }
         Command::Completion(args) => {
-            let mut command = Cli::command();
-            let shell = match args.shell {
-                CompletionShell::Zsh => Shell::Zsh,
-            };
-            generate(shell, &mut command, "nsmount", &mut io::stdout().lock());
+            match args.shell {
+                CompletionShell::Zsh => {
+                    let script = zsh_completion_script();
+                    io::stdout().lock().write_all(script.as_bytes())?;
+                }
+            }
         }
     }
     Ok(())
