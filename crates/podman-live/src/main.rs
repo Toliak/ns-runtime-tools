@@ -29,9 +29,6 @@ enum Command {
     },
     /// Generate shell completion scripts.
     Completion(CompletionArgs),
-    /// Print running container names and IDs for shell completion.
-    #[command(name = "__complete-containers", hide = true)]
-    CompleteContainers,
 }
 
 #[derive(Args, Debug)]
@@ -46,12 +43,13 @@ enum CompletionShell {
     Zsh,
 }
 
+const COMPLETE_CONTAINERS_ENV: &str = "_PODMAN_LIVE_COMPLETE_CONTAINERS";
 const CONTAINER_COMPLETION_SPEC: &str = ":container -- Container name or ID:";
 const ZSH_CONTAINER_HELPER: &str = r#"
 _podman_live_containers() {
-    local cmd=${words[1]}
+    local cmd=${commands[podman-live]:-podman-live}
     local -a containers
-    containers=("${(@f)$("$cmd" __complete-containers 2>/dev/null)}")
+    containers=("${(@f)$(_PODMAN_LIVE_COMPLETE_CONTAINERS=1 "$cmd" 2>/dev/null)}")
     if (( ${#containers} )); then
         _describe -V 'containers' containers
     else
@@ -81,6 +79,13 @@ fn zsh_completion_script() -> String {
 }
 
 fn main() -> Result<()> {
+    if std::env::var(COMPLETE_CONTAINERS_ENV).is_ok_and(|value| value == "1") {
+        for candidate in podman::completion_candidates() {
+            println!("{candidate}");
+        }
+        return Ok(());
+    }
+
     let cli = Cli::parse();
     match cli.command {
         Command::Mount { command } => mount::run(command),
@@ -91,12 +96,6 @@ fn main() -> Result<()> {
                     let script = zsh_completion_script();
                     io::stdout().lock().write_all(script.as_bytes())?;
                 }
-            }
-            Ok(())
-        }
-        Command::CompleteContainers => {
-            for candidate in podman::completion_candidates() {
-                println!("{candidate}");
             }
             Ok(())
         }
