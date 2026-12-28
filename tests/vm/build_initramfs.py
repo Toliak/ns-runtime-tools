@@ -221,6 +221,11 @@ def module_paths(kernel_release: str) -> list[tuple[Path, str]]:
         found = 0
         for line in result.stdout.splitlines():
             parts = line.split()
+            if not parts:
+                continue
+            if parts[0] == "builtin":
+                found += 1
+                continue
             if len(parts) >= 2 and parts[0] == "insmod":
                 source = Path(parts[1])
                 relative = source.relative_to("/")
