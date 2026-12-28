@@ -90,6 +90,7 @@ pub struct MountAddArgs {
 
 #[derive(Args, Debug)]
 pub struct MountRemountArgs {
+    /// Container name or ID.
     #[arg(value_hint = ValueHint::Other)]
     pub container: String,
     #[arg(value_hint = ValueHint::Other)]
@@ -100,6 +101,7 @@ pub struct MountRemountArgs {
 
 #[derive(Args, Debug)]
 pub struct MountRemoveArgs {
+    /// Container name or ID.
     #[arg(value_hint = ValueHint::Other)]
     pub container: String,
     #[arg(value_hint = ValueHint::Other)]
@@ -111,6 +113,7 @@ pub struct MountRemoveArgs {
 
 #[derive(Args, Debug)]
 pub struct MountListArgs {
+    /// Container name or ID.
     #[arg(value_hint = ValueHint::Other)]
     pub container: String,
     #[arg(long, default_value = "/", value_hint = ValueHint::Other)]

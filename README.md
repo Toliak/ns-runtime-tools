@@ -47,6 +47,10 @@ compinit
 
 Regenerate the scripts after upgrading the binaries.
 
+`podman-live` completes running container names and short IDs for container
+arguments by querying `podman ps` when completion is requested. This honors
+`PODMAN_BIN`; if Podman is unavailable, no container candidates are shown.
+
 ## `nsmount`
 
 Targets are selected with `--pid <PID>` (the user namespace owning the mount

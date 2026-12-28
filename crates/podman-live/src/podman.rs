@@ -52,3 +52,65 @@ pub fn target_for_container(reference: &str) -> Result<(ContainerInfo, nsmount::
     let target = nsmount::Target::Pid(info.pid);
     Ok((info, target))
 }
+
+pub fn completion_candidates() -> Vec<String> {
+    let bin = podman_bin();
+    let Ok(output) = Command::new(&bin)
+        .args(["ps", "--format", "{{.Names}} {{.ID}}"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    parse_completion_candidates(&output.stdout)
+}
+
+fn parse_completion_candidates(stdout: &[u8]) -> Vec<String> {
+    let mut candidates = Vec::new();
+    for line in String::from_utf8_lossy(stdout).lines() {
+        let mut fields = line.split_whitespace();
+        let (Some(name), Some(id), None) = (fields.next(), fields.next(), fields.next()) else {
+            continue;
+        };
+        if name.contains(':') || id.contains(':') {
+            continue;
+        }
+        let short_id: String = id.chars().take(12).collect();
+        candidates.push(format!("{name}:{short_id}"));
+        if short_id != name {
+            candidates.push(format!("{short_id}:{name}"));
+        }
+    }
+    candidates
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_completion_candidates_from_podman_ps() {
+        let output = b"app 0123456789abcdef0123456789abcdef\n\
+                       worker deadbeefcafebabe\n";
+        assert_eq!(
+            parse_completion_candidates(output),
+            vec![
+                "app:0123456789ab",
+                "0123456789ab:app",
+                "worker:deadbeefcafe",
+                "deadbeefcafe:worker",
+            ]
+        );
+    }
+
+    #[test]
+    fn skips_malformed_completion_lines() {
+        let output = b"\napp\nno-id extra trailing\nvalid 1234567890abcdef\n";
+        assert_eq!(
+            parse_completion_candidates(output),
+            vec!["valid:1234567890ab", "1234567890ab:valid"]
+        );
+    }
+}
