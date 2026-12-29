@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from helpers import E2EEnvironment, Guest
+from vm.artifacts import ensure_kernel
 from vm.build_initramfs import build as build_initramfs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,24 +24,17 @@ def _cache_dir() -> Path:
     return Path(override) if override else ROOT / ".tmp" / "podman-live-tests"
 
 
-def _find_kernel() -> Path:
+def _kernel_artifacts(cache: Path) -> tuple[Path, Path, str]:
     override = os.environ.get("PODMAN_LIVE_VM_KERNEL")
     if override:
-        return Path(override)
-    preferred = Path("/boot/vmlinuz-linux")
-    if preferred.is_file():
-        return preferred
-    candidates = sorted(Path("/boot").glob("vmlinuz-*"))
-    if not candidates:
-        pytest.fail("no kernel image found under /boot; set PODMAN_LIVE_VM_KERNEL")
-    return candidates[-1]
-
-
-def _kernel_release() -> str:
-    override = os.environ.get("PODMAN_LIVE_VM_KERNEL_RELEASE")
-    if override:
-        return override
-    return os.uname().release
+        kernel = Path(override)
+        release = os.environ.get("PODMAN_LIVE_VM_KERNEL_RELEASE", os.uname().release)
+        modules_root = Path(os.environ.get("PODMAN_LIVE_VM_MODULES_ROOT", "/"))
+        return kernel, modules_root, release
+    try:
+        return ensure_kernel(cache)
+    except RuntimeError as error:
+        pytest.fail(f"cannot prepare pinned guest kernel: {error}")
 
 
 def _ready_timeout() -> float:
@@ -64,7 +58,16 @@ def _kernel_too_old(release: str) -> bool:
 
 
 def _require_tools() -> None:
-    tools = ["qemu-system-x86_64", "cpio", "gzip", "zstd", "modprobe", "tar", "cargo"]
+    tools = [
+        "qemu-system-x86_64",
+        "cpio",
+        "gzip",
+        "zstd",
+        "depmod",
+        "modprobe",
+        "tar",
+        "cargo",
+    ]
     if not os.environ.get("PODMAN_LIVE_GUEST_ROOTFS"):
         tools.append("podman")
     missing = [tool for tool in tools if shutil.which(tool) is None]
@@ -208,22 +211,21 @@ def _ensure_enabled() -> None:
 
 @contextmanager
 def _boot_guest() -> Iterator[Guest]:
-    release = _kernel_release()
+    cache = _cache_dir()
+    cache.mkdir(parents=True, exist_ok=True)
+    kernel, kernel_root, release = _kernel_artifacts(cache)
     if _kernel_too_old(release):
         pytest.skip(f"kernel {release} is older than the required 5.12")
-
-    kernel = _find_kernel()
     if not kernel.is_file():
         pytest.fail(f"kernel image not found: {kernel}")
 
     nsmount_bin, podman_live_bin, probe_bin = _build_binaries()
-    cache = _cache_dir()
-    cache.mkdir(parents=True, exist_ok=True)
     boot_id = f"{os.getpid()}-{time.time_ns()}"
     initramfs = cache / f"initramfs-{boot_id}.cpio.gz"
     build_initramfs(
         cache,
         release,
+        kernel_root,
         nsmount_bin,
         podman_live_bin,
         probe_bin,
@@ -263,7 +265,7 @@ def _boot_guest() -> Iterator[Guest]:
         "-netdev",
         f"user,id=net0,hostfwd=tcp:127.0.0.1:{probe_port}-:9090",
         "-device",
-        "e1000,netdev=net0",
+        "virtio-net-pci,netdev=net0",
     ]
 
     with qemu_out.open("wb") as out, qemu_err.open("wb") as err:

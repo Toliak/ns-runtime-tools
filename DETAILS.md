@@ -141,6 +141,7 @@ with empty inbound tables so only explicitly added rules exist.
     README.md
     conftest.py
     helpers.py
+    vm/artifacts.py
     vm/build_initramfs.py
     probe/Cargo.toml
     probe/Cargo.lock
@@ -393,11 +394,13 @@ Verified e2e:
 ### 7.2 E2E (QEMU + pytest)
 
 The pytest suite is opt-in with `PODMAN_LIVE_E2E=1`. Host pytest builds the
-static musl binaries and the standalone `tests/probe` guest agent, prepares a
-cached Debian `sid` guest rootfs using host rootless Podman and
-`apt-get install --no-install-recommends` (`podman`, `bubblewrap`, `passt`,
-`util-linux`, `uidmap`, `iproute2`, `kmod`, `socat`, `passwd`, `netavark`,
-`aardvark-dns`), then boots QEMU with the host kernel.
+static musl binaries and the standalone `tests/probe` guest agent, downloads and
+verifies a pinned Debian cloud kernel package, prepares a cached pinned Debian
+`sid` guest rootfs using host rootless Podman and `apt-get install
+--no-install-recommends` from a timestamped `snapshot.debian.org` archive
+(`podman`, `bubblewrap`, `passt`, `util-linux`, `uidmap`, `iproute2`, `kmod`,
+`socat`, `passwd`, `netavark`, `aardvark-dns`), then boots QEMU with the pinned
+kernel.
 
 The guest runs an unprivileged `tester` user with configured subuid/subgid
 mappings, a minimal Debian workload image containing `socat`, `/dev/net/tun`,

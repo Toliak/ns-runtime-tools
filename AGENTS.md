@@ -48,6 +48,7 @@ Two user-facing binaries:
 - `tests/conftest.py`: QEMU lifecycle, binary builds, guest fixtures.
 - `tests/helpers.py`: probe protocol client, guest helpers, per-test environment
   and cleanup.
+- `tests/vm/artifacts.py`: pinned Debian cloud kernel download, checksum, and extraction.
 - `tests/vm/build_initramfs.py`: Debian guest/workload rootfs cache builder and
   initramfs construction.
 - `tests/probe/`: standalone static Rust guest agent.
@@ -168,13 +169,14 @@ cargo build --release --target x86_64-unknown-linux-musl
 ```
 
 The pytest suite is opt-in with `PODMAN_LIVE_E2E=1`. It builds static binaries,
-constructs a cached `debian:sid` guest rootfs using host rootless Podman and
-`apt-get install` (`podman`, `bubblewrap`, `passt`, `util-linux`, `uidmap`, and
-helpers), boots QEMU with the host kernel, and executes all tested operations as
-an unprivileged user inside the guest. Host requirements include
-`qemu-system-x86_64`, `cpio`, `gzip`, `zstd`, `modprobe`, `tar`, a Rust musl
-target, `uv`, and network access for the first rootfs build. Cache and QEMU
-state stay under `.tmp/podman-live-tests/`. See `tests/README.md`.
+downloads a pinned Debian cloud kernel, constructs a cached pinned `debian:sid`
+guest rootfs using host rootless Podman and `apt-get install` from a timestamped
+`snapshot.debian.org` archive (`podman`, `bubblewrap`, `passt`, `util-linux`,
+`uidmap`, and helpers), boots QEMU with the pinned kernel, and executes all
+tested operations as an unprivileged user inside the guest. Host requirements
+include `qemu-system-x86_64`, `cpio`, `gzip`, `zstd`, `depmod`, `modprobe`, `tar`,
+a Rust musl target, `uv`, and network access for the first kernel/rootfs build.
+Cache and QEMU state stay under `.tmp/podman-live-tests/`. See `tests/README.md`.
 
 ## Do not
 

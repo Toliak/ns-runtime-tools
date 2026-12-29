@@ -82,42 +82,6 @@ jobs:
           sudo apt-get install -y \
             qemu-system-x86 cpio gzip zstd kmod tar podman uidmap iproute2
 
-      - name: Prepare guest kernel
-        run: |
-          set -euo pipefail
-          usable_kernel() {
-            local kernel="$1"
-            local release="${kernel#/boot/vmlinuz-}"
-            [ -d "/lib/modules/$release" ] || return 1
-            modprobe --show-depends -S "$release" e1000 >/dev/null 2>&1 || return 1
-            modprobe --show-depends -S "$release" tun >/dev/null 2>&1 || return 1
-          }
-          choose_kernel() {
-            local kernel
-            for kernel in $(ls -1 /boot/vmlinuz-* 2>/dev/null | sort -Vr); do
-              if usable_kernel "$kernel"; then
-                echo "$kernel"
-                return 0
-              fi
-            done
-            return 1
-          }
-          kernel="$(choose_kernel || true)"
-          if [ -z "$kernel" ]; then
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y linux-image-generic
-            kernel="$(choose_kernel || true)"
-          fi
-          if [ -z "$kernel" ]; then
-            echo "no bootable kernel with e1000/tun modules found" >&2
-            exit 1
-          fi
-          release="${kernel#/boot/vmlinuz-}"
-          {
-            echo "PODMAN_LIVE_VM_KERNEL=$kernel"
-            echo "PODMAN_LIVE_VM_KERNEL_RELEASE=$release"
-          } >> "$GITHUB_ENV"
-          echo "Using kernel $kernel ($release)"
-
       - name: Configure rootless Podman
         run: |
           set -euo pipefail

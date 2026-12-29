@@ -182,11 +182,12 @@ uv run --project tests ruff check tests
 uv run --project tests ruff format --check tests
 ```
 
-The E2E suite builds static binaries, prepares a cached Debian `sid` guest rootfs with
-`apt-get install` (`podman`, `bubblewrap`, `passt`, `util-linux`, `uidmap`, and helpers), boots
-QEMU with the host kernel, and runs `bwrap`, `nsmount`, `podman-live`, and rootless Podman inside
-the guest. Host requirements are `qemu-system-x86_64`, `cpio`, `gzip`, `zstd`, `modprobe`, `tar`,
-a Rust musl target, `uv`, and host rootless Podman plus network access for the first rootfs cache
-build. Everything temp-related stays under `.tmp/`.
+The E2E suite builds static binaries, downloads a pinned Debian cloud kernel, prepares a cached
+pinned Debian `sid` guest rootfs with `apt-get install` from a timestamped `snapshot.debian.org`
+archive (`podman`, `bubblewrap`, `passt`, `util-linux`, `uidmap`, and helpers), boots QEMU with
+the pinned kernel, and runs `bwrap`, `nsmount`, `podman-live`, and rootless Podman inside the
+guest. Host requirements are `qemu-system-x86_64`, `cpio`, `gzip`, `zstd`, `depmod`, `modprobe`,
+`tar`, a Rust musl target, `uv`, and host rootless Podman plus network access for the first
+kernel/rootfs cache build. Everything temp-related stays under `.tmp/`.
 
 See `tests/README.md` for environment overrides and guest details.

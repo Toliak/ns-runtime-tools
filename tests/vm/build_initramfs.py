@@ -3,13 +3,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import lzma
 import os
 import shutil
 import subprocess
 from pathlib import Path
 
-DEBIAN_DEFAULT_IMAGE = "debian:sid"
+DEBIAN_DEFAULT_IMAGE = (
+    "debian:sid@sha256:b0f6e1fc2c96ae35458c7cb139100f2453c68977d8962bf7d25b0ab06dea6225"
+)
 DEBIAN_IMAGE = os.environ.get("PODMAN_LIVE_DEBIAN_IMAGE", DEBIAN_DEFAULT_IMAGE)
+DEBIAN_SNAPSHOT = os.environ.get("PODMAN_LIVE_DEBIAN_SNAPSHOT", "20261216T213440Z")
+DEBIAN_ARCHIVE_URL = f"http://snapshot.debian.org/archive/debian/{DEBIAN_SNAPSHOT}/"
 GUEST_PACKAGES = [
     "podman",
     "bubblewrap",
@@ -24,7 +29,7 @@ GUEST_PACKAGES = [
     "aardvark-dns",
 ]
 WORKLOAD_PACKAGES = ["socat"]
-STAMP_VERSION = "2"
+STAMP_VERSION = "3"
 GUEST_ROOTFS_MARKER = "guest-rootfs.stamp"
 GUEST_ROOTFS_TAR = "guest-rootfs.tar"
 WORKLOAD_ROOTFS_TAR = "workload-rootfs.tar"
@@ -78,6 +83,7 @@ def _stamp_payload() -> dict[str, object]:
     return {
         "version": STAMP_VERSION,
         "image": DEBIAN_IMAGE,
+        "snapshot": DEBIAN_SNAPSHOT,
         "guest_packages": GUEST_PACKAGES,
         "workload_packages": WORKLOAD_PACKAGES,
     }
@@ -97,9 +103,16 @@ def _rootfs_is_cached(cache: Path) -> bool:
 
 def _install_packages_script(packages: list[str], setup_guest: bool) -> str:
     quoted = " ".join(packages)
+    apt_source = (
+        "deb [check-valid-until=no "
+        "signed-by=/usr/share/keyrings/debian-archive-keyring.pgp] "
+        f"{DEBIAN_ARCHIVE_URL} sid main"
+    )
     lines = [
         "set -eu",
         "export DEBIAN_FRONTEND=noninteractive",
+        "rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*",
+        f"printf '%s\\n' '{apt_source}' > /etc/apt/sources.list",
         "apt-get update",
         f"apt-get install -y --no-install-recommends {quoted}",
     ]
@@ -206,12 +219,21 @@ def ensure_rootfs(cache: Path) -> tuple[Path, Path]:
     return guest_tar, workload_tar
 
 
-def module_paths(kernel_release: str) -> list[tuple[Path, str]]:
+def module_paths(kernel_root: Path, kernel_release: str) -> list[tuple[Path, str]]:
+    kernel_root = kernel_root.resolve()
     modules: list[tuple[Path, str]] = []
     seen: set[str] = set()
-    for name in ("e1000", "tun"):
+    for name in ("virtio_net", "tun"):
         result = subprocess.run(
-            ["modprobe", "--show-depends", "-S", kernel_release, name],
+            [
+                "modprobe",
+                "--show-depends",
+                "-d",
+                str(kernel_root),
+                "-S",
+                kernel_release,
+                name,
+            ],
             capture_output=True,
             text=True,
             check=False,
@@ -227,11 +249,17 @@ def module_paths(kernel_release: str) -> list[tuple[Path, str]]:
                 found += 1
                 continue
             if len(parts) >= 2 and parts[0] == "insmod":
-                source = Path(parts[1])
-                relative = source.relative_to("/")
-                if relative.suffix == ".zst":
-                    relative = relative.with_suffix("")
-                guest_path = "/" + str(relative)
+                source = Path(parts[1]).resolve()
+                try:
+                    relative = source.relative_to(kernel_root)
+                except ValueError as error:
+                    raise RuntimeError(
+                        f"module {source} is outside kernel root {kernel_root}"
+                    ) from error
+                guest_relative = relative
+                if guest_relative.suffix in (".xz", ".zst"):
+                    guest_relative = guest_relative.with_suffix("")
+                guest_path = "/" + str(guest_relative)
                 found += 1
                 if guest_path in seen:
                     continue
@@ -245,6 +273,7 @@ def module_paths(kernel_release: str) -> list[tuple[Path, str]]:
 def build(
     cache: Path,
     kernel_release: str,
+    kernel_root: Path,
     nsmount_bin: Path,
     podman_live_bin: Path,
     probe_bin: Path,
@@ -290,7 +319,7 @@ def build(
             helper_path.chmod(0o4755)
 
     loads: list[str] = []
-    for source, guest_path in module_paths(kernel_release):
+    for source, guest_path in module_paths(kernel_root, kernel_release):
         target = rootfs / guest_path.lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.suffix == ".zst":
@@ -300,6 +329,9 @@ def build(
                     stdout=out,
                     check=True,
                 )
+        elif source.suffix == ".xz":
+            with lzma.open(source, "rb") as compressed, target.open("wb") as out:
+                shutil.copyfileobj(compressed, out)
         else:
             shutil.copy2(source, target)
         loads.append(f"insmod {guest_path}")
@@ -386,6 +418,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", required=True, type=Path)
     parser.add_argument("--kernel-release", required=True)
+    parser.add_argument("--kernel-root", required=True, type=Path)
     parser.add_argument("--nsmount-bin", required=True, type=Path)
     parser.add_argument("--podman-live-bin", required=True, type=Path)
     parser.add_argument("--probe-bin", required=True, type=Path)
@@ -395,6 +428,7 @@ def main() -> None:
     path = build(
         args.cache,
         args.kernel_release,
+        args.kernel_root,
         args.nsmount_bin,
         args.podman_live_bin,
         args.probe_bin,
